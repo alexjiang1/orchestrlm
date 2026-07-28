@@ -1,13 +1,16 @@
 # OrchestrLM Architecture Overview
 
-## The Philosophy: Why Multi-Agent?
+## Positioning: a Model-Native Orchestration Gateway
 
-In traditional software development with AI, we rely on a single massive model (like Claude 3.5 Sonnet or GPT-4o) to handle the entire lifecycle: planning, coding, and reviewing. While powerful, this approach has limits:
-1. **Context Dilution**: The model forgets the architecture constraints while writing deep logic.
-2. **Yes-Man Problem**: A model reviewing its own code rarely spots fundamental logical flaws.
-3. **Resource Intensive**: Requires 100B+ parameters to be "good at everything."
+OrchestrLM is not intended to be a general agent application framework, a tool integration marketplace, or a distributed agent runtime. LangChain-style harnesses and AutoGen-style agent teams can sit above it as clients. OrchestrLM sits closer to the model gateway and control-plane layer and focuses on:
 
-**OrchestrLM** solves this by decoupling the roles into multiple specialized small models (7B-32B) running on Apple Silicon.
+1. exposing heterogeneous local and cloud models as one OpenAI-compatible virtual model;
+2. selecting direct, serial, or parallel/review execution without forcing the client to understand the topology;
+3. preserving provider-native streaming, reasoning controls, and Tool Calling semantics where supported;
+4. bounding model-driven orchestration with validated decisions, allowlists, timeouts, concurrency limits, cancellation, and telemetry;
+5. separating model tool proposals from execution authority.
+
+Multi-model collaboration is a means, not the product boundary. A single capable model should answer directly; multiple specialists are used only when independent generation, review, or role separation is expected to improve the result.
 
 ## Core Components
 
@@ -19,13 +22,22 @@ The brain of OrchestrLM. It does NOT write code. Its sole purpose is to:
 - Make the final decision on when a task is complete.
 
 ### 2. The Expert Pool
-- **ARCHITECT**: A reasoning model (e.g., DeepSeek-R1 32B) that outputs pseudo-code, data structures, and step-by-step plans.
-- **CODER**: A coding model (e.g., Qwen 2.5 Coder) that strictly follows the Architect's plan to write Python/JavaScript.
-- **REVIEWER**: A logical model (e.g., Gemma 3) that acts as an antagonist, aggressively looking for bugs or security flaws in the Coder's output.
-- **EXECUTOR**: A deterministic agent that takes the final, approved code and translates it into physical tool calls (file writes, terminal commands).
+- **ARCHITECT**: A reasoning-oriented model that produces system designs, boundaries, and implementation plans.
+- **CODER**: A coding-oriented model that produces maintainable, testable implementation proposals.
+- **REVIEWER**: An independent model that checks correctness, security, performance, and maintainability.
+- **EXECUTOR**: A configured model role that translates reviewed instructions into client-provided tool calls. It proposes calls but does not execute client-owned mutations inside OrchestrLM.
 
-### 3. The Tool Layer
-OrchestrLM models (except EXECUTOR) operate in a "paper-only" environment during brainstorming. They can *read* files and *search* the web to gather context, but they are forbidden from *writing* or changing state. Only after the Manager reaches a consensus does the EXECUTOR apply the changes.
+### 3. The Tool Boundary
+
+OrchestrLM relies on each upstream model's native Tool Calling ability to choose a tool and produce structured arguments. The orchestrator does not make a weak model good at tool selection; it supplies the surrounding control plane that a model cannot provide by itself.
+
+- **Internal read-only tools** are registered by OrchestrLM, executed server-side inside the workspace sandbox, bounded by size/result/round limits, and reinjected as `tool` messages.
+- **Client-owned tools** are provided in the incoming OpenAI-compatible request. EXECUTOR may propose standard `tool_calls`, but OrchestrLM returns them to the client instead of executing unknown or mutating operations.
+- **The orchestrator remains responsible for governance**: tool visibility per expert, provider normalization, permissions, loop limits, cancellation, timeouts, audit events, and deciding when control returns to the client.
+
+This means effective tool capability is a composition of model capability, granted schemas, protocol fidelity, execution environment, result reinjection, and policy. It is not created by the orchestrator, but it is also not equal to the model's capability in isolation.
+
+Current implementation limitation: client tools are routed through the orchestrated EXECUTOR path. Direct/single-mode client tool passthrough, complete `tool_choice`/sampling parameter forwarding, and tool-enabled token-level streaming remain roadmap work.
 
 ## Data Flow (SWARM Mode)
 

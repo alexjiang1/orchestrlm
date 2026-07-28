@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">OrchestrLM</h1>
-<p align="center"><strong>Local-first multi-model orchestration with safe streaming</strong></p>
+<p align="center"><strong>Model-native, protocol-first, local-first multi-model orchestration gateway</strong></p>
 
 <p align="center">
   <a href="README.md">中文</a> | English
@@ -17,9 +17,19 @@
   <img src="https://img.shields.io/badge/Framework-FastAPI-009688.svg?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI"/>
 </p>
 
-OrchestrLM is an open-source, local-first LLM orchestrator that routes requests across local and cloud models through a unified OpenAI-compatible API. It supports direct single-model responses, multi-agent orchestration, true token streaming, tool calls, and safe reasoning summaries without exposing raw chain-of-thought.
+OrchestrLM is an open-source **model-native multi-model orchestration gateway**. Rather than introducing another agent application framework, it exposes heterogeneous local and cloud models as one OpenAI-compatible virtual model while preserving native reasoning, streaming, and tool-call semantics where supported.
 
 It is optimized for Apple Silicon and Ollama while retaining a portable Python/FastAPI architecture.
+
+## Positioning: not another LangChain or AutoGen
+
+LangChain focuses on composing agent applications from models, tools, prompts, and middleware. AutoGen focuses on agents, teams, messaging, and reusable multi-agent patterns. OrchestrLM operates closer to the model gateway and control-plane layer:
+
+1. Preserve provider-native reasoning, streaming, and `tool_calls` instead of redefining them behind a framework-specific tool DSL.
+2. Route work across models with different capabilities, costs, and deployment locations under bounded steps, concurrency, timeouts, and failures.
+3. Present one `orchestrlm` model endpoint to IDEs, CLIs, Web UIs, LangChain, AutoGen, or any OpenAI-compatible client.
+4. Separate model proposals from execution authority: internal experts receive sandboxed read-only tools, while mutating client tools are returned as standard `tool_calls` for client-side execution.
+5. Emit typed orchestration events without mixing internal state into ordinary answer content.
 
 ## Highlights
 
@@ -29,6 +39,7 @@ It is optimized for Apple Silicon and Ollama while retaining a portable Python/F
 - Typed dispatch, expert status, answer, and tool-call events
 - Safe program-generated reasoning summaries; raw hidden reasoning is never forwarded
 - Ollama and OpenAI-compatible cloud providers
+- Provider-native tool-call parsing, bounded internal read-tool loops, and client-owned tool delegation
 - Workspace-bounded internal read-only tools
 - Loopback-only defaults, redacted configuration, explicit remote authentication
 - Real-time Web dashboard and task telemetry
@@ -118,9 +129,31 @@ export NEXUS_CORS_ORIGINS="https://your-trusted-client.example"
 
 Do not expose the service directly without authentication and an appropriate network boundary.
 
+## Tool calling: inherit model capability, retain orchestration responsibility
+
+OrchestrLM does not replace provider-native Tool Calling with its own DSL. Models produce calls from client-provided names, descriptions, and JSON Schemas. OrchestrLM controls which model receives which tools, normalizes provider differences, bounds tool rounds, and decides whether execution is server-owned or client-owned.
+
+```text
+Effective tool capability = model Tool Calling capability
+                          × granted tool set
+                          × provider protocol fidelity
+                          × execution environment and permissions
+                          × result reinjection and multi-round closure
+                          × timeout, approval, audit, and safety policy
+```
+
+The model determines whether it can select and populate a tool correctly. The orchestration layer determines what it may call, where it runs, and how failures converge.
+
+Current boundaries:
+
+- Internal experts can use `read_file`, `list_directory`, and `search_code`; OrchestrLM executes them inside a workspace sandbox and reinjects results.
+- EXECUTOR can receive client-provided tool definitions and returns model-generated `tool_calls` to the client. Unknown or mutating client tools are not executed by the server.
+- `max_tool_rounds` bounds internal loops.
+- Client tools are not yet passed through the `single` / `DIRECT` paths; `tool_choice` is accepted but not fully forwarded; provider token streaming while tools are enabled still needs completion.
+
 ## OpenAI-compatible scope
 
-The current implementation covers the commonly used Chat Completions subset, including `messages`, streaming, tools, `temperature`, and `max_tokens`. It adds `response_mode`, `reasoning`, and `nexus_event` extensions. It does not claim complete compatibility with every OpenAI endpoint or parameter.
+The current implementation covers a commonly used Chat Completions subset: `messages`, streaming, `tools` / `tool_calls`, and the custom `response_mode`, `reasoning`, and `nexus_event` extensions. `temperature`, `max_tokens`, and `tool_choice` are accepted by the request model but are not yet fully forwarded to upstream providers. The project does not claim compatibility with every OpenAI endpoint or parameter.
 
 ## Development
 
@@ -141,6 +174,11 @@ bash -n scripts/setup.sh
 - [x] Ollama and cloud providers
 - [x] Safe reasoning summaries and typed orchestration events
 - [x] Redacted configuration, task isolation, and read-only tool sandbox
+- [x] Provider-native `tool_calls` parsing, internal read-tool loops, and client tool delegation
+- [ ] Pass client tools through `single` / `DIRECT` mode
+- [ ] Fully forward and verify `tool_choice`, `temperature`, and `max_tokens`
+- [ ] Add token/tool-call delta streaming and cross-provider consistency tests for tool-enabled requests
+- [ ] Add model capability profiles, capability-aware routing, policy approval, idempotency keys, and fine-grained tool audit
 - [ ] Broader provider simulation tests and coverage
 - [ ] Stable public Python API and package-name migration
 - [ ] Reproducible multi-model benchmarks

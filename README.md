@@ -3,7 +3,7 @@
 </p>
 
 <h1 align="center">OrchestrLM</h1>
-<p align="center"><strong>本地优先、安全流式的多模型智能编排器</strong></p>
+<p align="center"><strong>模型原生、协议优先、本地优先的多模型编排网关</strong></p>
 
 <p align="center">
   中文 | <a href="README_EN.md">English</a>
@@ -17,9 +17,21 @@
   <img src="https://img.shields.io/badge/Framework-FastAPI-009688.svg?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI"/>
 </p>
 
-OrchestrLM 是一个开源的 local-first LLM orchestrator，用统一的 OpenAI-compatible API 在本地模型与云端模型之间完成请求路由。它支持单模型直答、多智能体编排、真正的 Token 流式输出、工具调用，以及不暴露原始思维链的安全推理摘要。
+OrchestrLM 是一个开源的 **model-native multi-model orchestration gateway**：它不重新发明 Agent 应用框架，而是用统一的 OpenAI-compatible API，把具备不同能力、成本和部署位置的本地/云端模型组合成一个可直接接入现有客户端的“虚拟模型”。
 
 它优先面向 Apple Silicon 与 Ollama，同时保持标准 Python/FastAPI 架构，不把运行环境限制在 macOS。
+
+## 我们的定位：不是另一个 LangChain / AutoGen
+
+LangChain 侧重用模型、工具、Prompt 与中间件构建 Agent 应用；AutoGen 侧重 Agents、Teams、消息传递和通用多智能体模式。OrchestrLM 不与它们争夺同一抽象层，而是聚焦更靠近模型接入层的五件事：
+
+1. **保留模型原生能力**：推理、流式输出和 `tool_calls` 尽量按上游模型能力与 OpenAI 协议传递，而不是把模型包进重型框架后重新定义一套工具语义。
+2. **按能力组合异构模型**：让不同 Provider、参数规模和专业特长的模型承担路由、生成、审查或执行提议，并设置步数、并发、超时和失败上限。
+3. **对客户端保持一个模型入口**：IDE、CLI 或 Web UI 只需连接 `orchestrlm`，不必理解后端有多少模型或采用了何种协作路径。
+4. **把执行权与模型建议分开**：内部专家只使用工作区内受限的只读工具；有副作用的客户端工具由模型提出标准 `tool_calls`，交回客户端执行。
+5. **提供安全、可观测的编排协议**：调度、专家状态、安全推理摘要、答案增量和工具请求使用独立事件，避免把内部状态混入普通回答。
+
+因此，OrchestrLM 可以作为独立网关使用，也可以成为 LangChain、AutoGen 或任何 OpenAI-compatible 客户端的上游“虚拟模型”。
 
 ## 核心能力
 
@@ -29,6 +41,7 @@ OrchestrLM 是一个开源的 local-first LLM orchestrator，用统一的 OpenAI
 - **结构化编排事件**：调度、专家开始、专家完成、答案增量和工具调用使用独立事件。
 - **安全推理展示**：模型内部推理默认开启、对用户默认隐藏；仅在客户端请求且服务端允许时展示程序生成的阶段摘要，绝不透传原始 chain-of-thought。
 - **本地与云端模型**：支持 Ollama，以及 OpenAI-compatible 云端接口。
+- **模型原生工具调用**：工具定义传给具备原生 Tool Calling 能力的模型；服务端只闭环执行内置只读工具，客户端工具请求按 OpenAI `tool_calls` 返回。
 - **工具安全边界**：内部工具只读、限制在项目工作区；客户端提供的写入类工具由客户端执行。
 - **安全默认值**：默认只监听回环地址，配置接口脱敏，远程开放需显式设置 Token 和可信 CORS 来源。
 - **Web 控制台**：实时查看任务调度、专家状态、答案流和遥测记录。
@@ -176,15 +189,38 @@ export NEXUS_CORS_ORIGINS="https://your-trusted-client.example"
 
 不要在没有认证和网络边界保护的情况下直接暴露服务。
 
+## 工具调用：继承模型能力，但不放弃编排责任
+
+OrchestrLM 不试图用自己的 DSL 取代模型原生 Tool Calling。对于客户端提供的工具，模型负责根据名称、描述和 JSON Schema 生成调用意图；OrchestrLM 负责选择哪个模型获得哪些工具、规范化 Provider 差异、限制调用轮次，并决定工具在服务端执行还是委托给客户端。
+
+系统的有效工具能力可以写成：
+
+```text
+有效工具能力 = 模型的 Tool Calling 能力
+             × 当前授予的工具集合
+             × Provider 协议适配完整度
+             × 执行环境与权限
+             × 工具结果回注与多轮闭环
+             × 超时、审批、审计和安全策略
+```
+
+所以，**模型决定“会不会正确调用”，编排层决定“能调用什么、在哪里执行、是否允许、失败后如何收敛”**。两者不是竞争关系，也不能简单画等号。
+
+当前边界：
+
+- 内部专家可使用 `read_file`、`list_directory`、`search_code`，由 OrchestrLM 在工作区沙箱内执行并把结果回注给模型。
+- EXECUTOR 可获得客户端传入的工具定义；模型生成的 `tool_calls` 原样交回客户端执行，OrchestrLM 不在服务端执行未知或有副作用的工具。
+- `max_tool_rounds` 限制内部工具循环，防止无界调用。
+- 当前 `single` / `DIRECT` 路径尚未把客户端工具交给直答模型；`tool_choice` 已进入请求模型但尚未完整下传；带工具时的 Provider Token 级流式仍需继续补齐。这些列入路线图，不在当前版本中夸大。
+
 ## OpenAI-compatible 范围
 
 当前实现覆盖常用的 Chat Completions 子集：
 
 - `messages`
 - `stream`
-- `tools` / `tool_calls`
-- `temperature`
-- `max_tokens`
+- `tools` / `tool_calls`（当前以编排模式的 EXECUTOR 委托和内部只读工具闭环为主）
+- `temperature`、`max_tokens`、`tool_choice` 可被请求模型接收，但尚未全部下传至上游 Provider
 - 自定义 `response_mode`
 - 自定义 `reasoning`
 - 自定义 `nexus_event` 编排扩展
@@ -232,6 +268,11 @@ orchestrlm/
 - [x] Ollama 与云端模型接入
 - [x] 安全推理摘要与结构化编排事件
 - [x] 配置脱敏、任务隔离和只读工具沙箱
+- [x] Provider 原生 `tool_calls` 解析、内部只读工具闭环与客户端工具委托
+- [ ] 让 `single` / `DIRECT` 模式也可直接使用客户端工具
+- [ ] 完整下传并验证 `tool_choice`、`temperature`、`max_tokens` 等参数
+- [ ] 实现带工具场景的 Provider Token / `tool_calls` 增量流式与跨 Provider 一致性测试
+- [ ] 增加工具能力画像、按模型能力路由、策略审批、幂等键和细粒度审计
 - [ ] 扩充 Provider 模拟测试与覆盖率
 - [ ] 发布稳定的 Python API 与迁移后的包命名
 - [ ] 增加可复现的多模型 Benchmark

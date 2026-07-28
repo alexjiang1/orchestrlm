@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "orchestrlm"
 version = "0.2.0"
-description = "Local-first multi-agent LLM orchestrator with OpenAI-compatible streaming"
+description = "Model-native, local-first multi-model orchestration gateway with an OpenAI-compatible API"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
