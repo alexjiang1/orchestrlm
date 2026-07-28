@@ -1,0 +1,53 @@
+# === Python ===
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# === Virtual Environments ===
+venv/
+nexus_env/
+.venv/
+env/
+
+# === Distribution / Packaging ===
+dist/
+build/
+*.egg-info/
+*.egg
+
+# === Environment Variables & Local Secrets ===
+.env
+.env.local
+nexus_config.json
+
+# === Logs & Training Data ===
+*.log
+*.jsonl
+logs/
+
+# === WorkBuddy / IDE / Editor ===
+.workbuddy/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# === macOS ===
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# === Testing ===
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# === MLX / Model Artifacts ===
+*.gguf
+*.safetensors
+checkpoints/
+adapters/

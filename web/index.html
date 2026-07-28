@@ -1,0 +1,1096 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>OrchestrLM 控制中心</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono&display=swap');
+
+        :root {
+            --bg-body: #0A0A0A;
+            --bg-panel: #141414;
+            --border-color: #262626;
+            --accent: #0ea5e9;
+            --accent-hover: #0284c7;
+            --text-main: #E5E5E5;
+            --text-muted: #A3A3A3;
+            --console-bg: #000000;
+            --console-text: #D4D4D4;
+            --danger: #ef4444;
+        }
+
+        body { margin: 0; padding: 0; font-family: 'Inter', -apple-system, sans-serif; background: var(--bg-body); color: var(--text-main); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        .panel { background: var(--bg-panel); border: 1px solid var(--border-color); border-radius: 8px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4); }
+
+        header { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; border-bottom: 1px solid var(--border-color); background: var(--bg-panel); z-index: 100; }
+        .logo { font-weight: 600; font-size: 1.1rem; color: var(--text-main); display: flex; align-items: center; gap: 8px; letter-spacing: 0.5px; }
+        .logo span { color: var(--accent); }
+
+        .header-actions { display: flex; gap: 12px; }
+
+        .btn { background: var(--accent); color: white; border: none; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-weight: 500; font-size: 0.9rem; transition: all 0.2s ease; }
+        .btn:hover { background: var(--accent-hover); }
+        .btn-outline { background: transparent; border: 1px solid var(--border-color); color: var(--text-main); }
+        .btn-outline:hover { background: #262626; border-color: var(--text-muted); }
+        .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+        .btn-danger:hover { background: var(--danger); color: white; }
+
+        main { display: flex; flex: 1; padding: 16px; gap: 16px; height: calc(100vh - 80px); box-sizing: border-box; }
+
+        .chat-container { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 20px; position: relative; }
+        .chat-history { flex: 1; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 20px; padding-right: 12px; margin-bottom: 20px; }
+
+        .message { max-width: 90%; padding: 16px 20px; border-radius: 8px; line-height: 1.6; font-size: 0.95rem; animation: fadeIn 0.2s ease-out; }
+        .message.user { align-self: flex-end; background: var(--border-color); color: var(--text-main); border-bottom-right-radius: 2px; }
+        .message.bot { align-self: flex-start; background: transparent; border: 1px solid var(--border-color); border-bottom-left-radius: 2px; width: 100%; box-sizing: border-box; }
+        
+        .message.bot p { margin-top: 0; }
+        .message.bot pre { background: #000; padding: 16px; border-radius: 6px; border: 1px solid #333; overflow-x: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: #d4d4d4; }
+        .message.bot code { font-family: 'JetBrains Mono', monospace; background: #262626; padding: 2px 4px; border-radius: 4px; }
+        .message.bot pre code { background: transparent; padding: 0; }
+        .message.bot h1, .message.bot h2, .message.bot h3 { color: var(--text-main); margin-top: 24px; border-bottom: 1px solid var(--border-color); padding-bottom: 6px;}
+
+        .input-area { display: flex; gap: 12px; background: var(--bg-body); padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); }
+        .input-area textarea { flex: 1; background: transparent; border: none; color: var(--text-main); font-family: 'Inter', sans-serif; font-size: 0.95rem; resize: none; outline: none; padding: 4px 8px; height: 24px; }
+        .request-options { display: flex; align-items: center; gap: 12px; padding: 8px 2px 0; color: var(--text-muted); font-size: 0.8rem; }
+        .request-options label { display: flex; align-items: center; gap: 6px; }
+        .request-options select { background: var(--bg-body); color: var(--text-main); border: 1px solid var(--border-color); border-radius: 4px; padding: 4px 6px; }
+        .reasoning-card { margin: 10px 0; border: 1px solid #4c3c16; border-radius: 6px; background: #17140d; }
+        .reasoning-card summary { cursor: pointer; color: #f59e0b; padding: 8px 10px; font-size: 0.82rem; }
+        .reasoning-content { padding: 0 10px 10px; color: var(--text-muted); white-space: pre-wrap; font-size: 0.82rem; line-height: 1.5; }
+
+        .console-container { flex: 0 0 500px; display: flex; flex-direction: column; padding: 0; overflow: hidden; background: var(--console-bg); border: 1px solid #333; }
+        .console-header { padding: 10px 16px; background: #111; border-bottom: 1px solid #333; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: #888; display: flex; align-items: center; gap: 10px; }
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #10b981; box-shadow: 0 0 6px #10b981; }
+        .console-logs { flex: 1; padding: 16px; overflow-y: auto; overflow-x: hidden; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; color: var(--console-text); display: flex; flex-direction: column; gap: 12px; }
+
+        .log-entry { animation: slideIn 0.2s ease-out; }
+        .log-status { font-weight: 600; margin-bottom: 4px; }
+        .log-manager .log-status { color: #f59e0b; }
+        .log-agent .log-status { color: var(--accent); }
+        .log-sandbox .log-status { color: #10b981; }
+        .log-error .log-status { color: #ef4444; }
+        .log-detail { background: #111; border-left: 2px solid #444; padding: 8px 12px; margin-top: 4px; color: #a3a3a3; white-space: pre-wrap; word-wrap: break-word; font-size: 0.75rem; line-height: 1.4; max-height: 300px; overflow-y: auto; }
+
+        /* 大弹窗样式 */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0, 0, 0, 0.7); backdrop-filter: blur(2px); display: none; justify-content: center; align-items: center; z-index: 1000; }
+        .modal { width: 1000px; max-width: 95vw; padding: 24px; max-height: 90vh; overflow-y: auto;}
+        .modal h2 { margin-top: 0; color: var(--text-main); font-size: 1.2rem; margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between;}
+        
+        .section-title { font-size: 0.9rem; color: var(--accent); margin-top: 24px; margin-bottom: 12px; border-bottom: 1px solid var(--border-color); padding-bottom: 4px; font-weight: 600; display:flex; justify-content: space-between; align-items: center;}
+        
+        /* Arena 特殊样式 */
+        .arena-box { background: #1a1a1a; border: 1px solid #333; padding: 16px; border-radius: 8px; margin-bottom: 16px; }
+        .arena-box pre { white-space: pre-wrap; font-family: 'Inter', sans-serif; font-size: 0.85rem; color: #d4d4d4; background: #111; padding: 12px; border-radius: 4px; }
+        .arena-check-group { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+        .arena-check-group label { display: flex; align-items: center; gap: 6px; background: #222; padding: 6px 12px; border-radius: 4px; border: 1px solid #444; cursor: pointer; }
+        .arena-check-group label:hover { border-color: var(--accent); }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 6px; color: var(--text-muted); font-size: 0.85rem; }
+        .form-group input[type="text"], .form-group input[type="password"], .form-group select, .form-group textarea { 
+            width: 100%; padding: 8px 12px; background: var(--bg-body); border: 1px solid var(--border-color); 
+            color: var(--text-main); border-radius: 4px; box-sizing: border-box; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; 
+        }
+        .form-group textarea { resize: vertical; min-height: 40px; font-family: 'Inter', sans-serif;}
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus { border-color: var(--accent); outline: none; }
+        .form-check { display: flex; align-items: center; gap: 8px; margin-bottom: 20px;}
+
+        /* Roster Matrix 矩阵表 - 卡片式专家池 */
+        .expert-pool { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; counter-reset: expert-counter; }
+        .expert-card { background: #1a1a1a; border: 1px solid #333; padding: 16px; border-radius: 8px; position: relative; counter-increment: expert-counter; margin-top: 10px; }
+        .expert-card::before { content: "#" counter(expert-counter); position: absolute; top: -12px; left: -12px; background: var(--accent); color: white; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,0.6); z-index: 10; }
+        .expert-header { display: flex; gap: 12px; margin-bottom: 12px; }
+        .expert-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 12px; }
+        
+        .override-input { background: rgba(0,0,0,0.3) !important; border-color: #333 !important; }
+        .override-input:focus { border-color: var(--accent) !important; }
+
+        /* NVIDIA 模型浏览器样式 */
+        .nvidia-browser { width: 700px; max-width: 95vw; max-height: 85vh; }
+        .nvidia-search { width: 100%; padding: 10px 14px; background: var(--bg-body); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 6px; box-sizing: border-box; font-size: 0.9rem; margin-bottom: 12px; }
+        .nvidia-search:focus { border-color: #76b900; outline: none; }
+        .nvidia-model-list { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+        .nvidia-model-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #1a1a1a; border: 1px solid #333; border-radius: 6px; cursor: pointer; transition: all 0.15s ease; font-size: 0.85rem; }
+        .nvidia-model-item:hover { border-color: #76b900; background: #1a2a0a; }
+        .nvidia-model-item .model-id { color: var(--text-main); font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; }
+        .nvidia-model-item .model-vendor { color: #76b900; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; }
+        .nvidia-count { color: var(--text-muted); font-size: 0.8rem; margin-bottom: 8px; }
+        .btn-nvidia { background: #76b900 !important; color: #111 !important; font-weight: 600; }
+        .btn-nvidia:hover { background: #8fd400 !important; }
+        .model-input-group { display: flex; gap: 6px; }
+        .model-input-group input { flex: 1; }
+        .btn-browse { padding: 6px 10px !important; font-size: 0.75rem !important; white-space: nowrap; background: #76b900 !important; color: #111 !important; font-weight: 600 !important; }
+        .btn-browse:hover { background: #8fd400 !important; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-5px); } to { opacity: 1; transform: translateX(0); } }
+
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+        .btn:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+        @media (max-width: 1100px) {
+            body { height: auto; min-height: 100vh; overflow: auto; }
+            main { flex-direction: column; height: auto; }
+            .chat-container { min-height: 60vh; }
+            .console-container { flex: 0 0 360px; }
+            .expert-grid { grid-template-columns: 1fr 1fr; }
+            header { align-items: flex-start; gap: 12px; }
+            .header-actions { flex-wrap: wrap; justify-content: flex-end; }
+        }
+        @media (max-width: 640px) {
+            header, main { padding: 10px; }
+            header { flex-direction: column; }
+            .header-actions { justify-content: flex-start; }
+            .expert-grid, .expert-header { display: block; }
+            .input-area { flex-direction: column; }
+            .message { max-width: 100%; }
+        }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent)"><polygon points="12 2 2 7 12 12 22 7 12 2"></polygon><polyline points="2 17 12 22 22 17"></polyline><polyline points="2 12 12 17 22 12"></polyline></svg>
+        <span data-i18n="title_nav" style="color: var(--text-main);">OrchestrLM Control Center</span>
+    </div>
+    <div class="header-actions">
+        <button class="btn btn-outline" id="langToggleBtn" onclick="toggleLanguage()" data-i18n="lang_toggle">切换至中文</button>
+        <button class="btn btn-outline" onclick="openTelemetry()" style="border-color:#8b5cf6; color:#8b5cf6;">📊 <span data-i18n="btn_telemetry">Task Telemetry</span></button>
+        <button class="btn btn-outline" onclick="openConnectionInfo()" style="border-color:#10b981; color:#10b981;">🔌 <span data-i18n="btn_api">API Connection Info</span></button>
+        <button class="btn btn-outline" onclick="openArena()" style="border-color:#f59e0b; color:#f59e0b;" data-i18n="btn_arena">⚔️ Arena</button>
+        <button class="btn btn-outline" onclick="openConfig()" data-i18n="btn_config">MoE Expert Pool</button>
+    </div>
+</header>
+
+<main>
+    <div class="panel chat-container">
+        <div class="chat-history" id="chat-history">
+            <div class="message bot" data-i18n="sys_init">
+                System Initialized. Awaiting your commands.
+            </div>
+        </div>
+        <div class="input-area">
+            <label class="sr-only" for="task-input">Task</label>
+            <textarea id="task-input" aria-label="Task" data-i18n="placeholder" placeholder="Enter your instructions here..." onkeydown="if(event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendTask(); }"></textarea>
+            <div style="display:flex; flex-direction:column; gap:8px; justify-content:center; min-width: 120px;">
+                <button class="btn" id="btn-exec" onclick="sendTask()" data-i18n="btn_exec" style="flex:1;">Execute</button>
+                <button class="btn btn-outline" id="btn-stop" onclick="stopTask()" data-i18n="btn_stop" style="flex:1; border-color:#ef4444; color:#ef4444; display:none;">🛑 Stop</button>
+            </div>
+        </div>
+        <div class="request-options">
+            <label for="response-mode"><span data-i18n="label_mode">响应模式</span>
+                <select id="response-mode">
+                    <option value="auto" data-i18n="mode_auto">自动选择</option>
+                    <option value="single" data-i18n="mode_single">单模型直答</option>
+                    <option value="orchestrated" data-i18n="mode_orchestrated">多模型编排</option>
+                </select>
+            </label>
+            <label for="show-reasoning"><input type="checkbox" id="show-reasoning"> <span data-i18n="label_reasoning">展示推理摘要</span></label>
+        </div>
+    </div>
+
+    <div class="panel console-container">
+        <div class="console-header">
+            <div class="status-dot" id="ws-status-dot" style="background: #ef4444; box-shadow: 0 0 6px #ef4444;"></div>
+            <span data-i18n="console_title">LIVE: ORCHESTRATION TERMINAL</span> <span id="pipeline-status" style="margin-left:8px; font-size:0.75rem; color:#a3a3a3;">(Standby)</span>
+        </div>
+        <div class="console-logs" id="console-logs">
+            <div class="log-entry"><div class="log-status" data-i18n="status_standby">Standby.</div></div>
+        </div>
+    </div>
+</main>
+
+<div class="modal-overlay" id="config-modal">
+    <div class="panel modal">
+        <h2 data-i18n="modal_title">MoE Expert Pool (Dynamic Registration)</h2>
+        
+        <div class="section-title" data-i18n="sec_global">Global Cloud API Settings</div>
+        <div style="display:flex; gap:16px;">
+            <div class="form-group" style="flex:1;">
+                <label data-i18n="label_base">Cloud API Base URL</label>
+                <input type="text" id="cloud_base_url" placeholder="http://127.0.0.1:8002/v1">
+            </div>
+            <div class="form-group" style="flex:1;">
+                <label data-i18n="label_key">Cloud API Key</label>
+                <input type="password" id="cloud_api_key" placeholder="sk-...">
+            </div>
+        </div>
+
+        <div class="form-check" style="margin-top: 10px;">
+            <input type="checkbox" id="record_logs" checked>
+            <label for="record_logs" style="margin:0; color:var(--text-main);" data-i18n="label_record">Record Orchestration Logs for SFT</label>
+        </div>
+
+        <div class="section-title">
+            <span data-i18n="sec_roster">Expert Registry (MoE Pool)</span>
+            <button class="btn" onclick="addExpertCard()" style="padding: 4px 10px; font-size: 0.8rem;" data-i18n="btn_add_expert">+ Add New Expert</button>
+        </div>
+        
+        <div class="expert-pool" id="expert-pool">
+            <!-- Dynamically generated Expert Cards -->
+        </div>
+
+        <div style="display:flex; gap:12px; margin-top:30px;">
+            <button class="btn" style="flex:1;" onclick="saveConfig()" data-i18n="btn_save">Save Expert Pool</button>
+            <button class="btn btn-outline" style="flex:1;" onclick="closeConfig()" data-i18n="btn_cancel">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- Arena Modal -->
+<div class="modal-overlay" id="arena-modal">
+    <div class="panel modal" style="width: 800px;">
+        <h2 data-i18n="arena_title">⚔️ Expert Arena & Audition Room</h2>
+        
+        <div class="section-title">
+            <span data-i18n="arena_sec_1">Phase 1: Self-Reporting & Intro</span>
+            <button class="btn" onclick="startIntroduce()" id="btn-intro" data-i18n="btn_intro">Start Interviews</button>
+        </div>
+        <div class="arena-box" id="intro-results" style="display:none; max-height:300px; overflow-y:auto;"></div>
+
+        <div class="section-title">
+            <span data-i18n="arena_sec_2">Phase 2: Blind Test & Manager Evaluation</span>
+            <button class="btn btn-danger" onclick="startBattle()" id="btn-battle" data-i18n="btn_battle" style="border:none; color:white; background:#ef4444;">Start Battle</button>
+        </div>
+        <div class="form-group">
+            <label data-i18n="lbl_select_fighters">Select Experts to Battle:</label>
+            <div class="arena-check-group" id="arena-fighters">
+                <!-- Dynamically populated checkboxes -->
+            </div>
+        </div>
+        
+        <div class="arena-box" id="battle-results" style="display:none;">
+            <div style="color:var(--accent); font-weight:600; margin-bottom:8px;">[Test Question Generated by Manager]</div>
+            <pre id="battle-question"></pre>
+            <div style="color:#10b981; font-weight:600; margin-top:16px; margin-bottom:8px;">[Manager's Official Evaluation Report]</div>
+            <div id="battle-report" style="background:#111; padding:12px; border-radius:4px; font-size:0.85rem; border-left:3px solid #10b981;"></div>
+        </div>
+
+        <div style="text-align: right; margin-top:20px;">
+            <button class="btn btn-outline" onclick="closeArena()" data-i18n="btn_close">Close Arena</button>
+        </div>
+    </div>
+</div>
+
+<!-- NVIDIA Model Browser Modal -->
+<div class="modal-overlay" id="nvidia-browser-modal">
+    <div class="panel modal nvidia-browser">
+        <h2>
+            <span>🟢 NVIDIA 免费模型库 (Click to Select)</span>
+            <button class="btn btn-outline" onclick="closeNvidiaBrowser()" style="padding:4px 10px; font-size:0.8rem;">✕ Close</button>
+        </h2>
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <input type="text" class="nvidia-search" id="nvidia-search-input" placeholder="🔍 搜索模型 (Filter models by name...)" oninput="filterNvidiaModels()">
+            <button class="btn btn-nvidia" onclick="refreshNvidiaModels()" id="btn-nvidia-refresh" style="white-space:nowrap;">🔄 刷新</button>
+        </div>
+        <div class="nvidia-count" id="nvidia-count">Loading...</div>
+        <div class="nvidia-model-list" id="nvidia-model-list">
+            <div style="color:var(--text-muted); text-align:center; padding:40px;">Click "🔄 刷新" or open this panel to load models...</div>
+        </div>
+    </div>
+</div>
+
+
+<!-- Telemetry Modal -->
+<div class="modal-overlay" id="telemetry-modal">
+    <div class="panel modal" style="width: 800px;">
+        <h2 style="margin-bottom: 8px;">
+            <span>📊 <span data-i18n="tel_modal_title">Task Execution Telemetry</span></span>
+            <button class="btn btn-outline" onclick="clearTelemetry()" style="padding:4px 10px; font-size:0.8rem; border-color:#ef4444; color:#ef4444;" data-i18n="btn_tel_clear">🗑️ Clear Records</button>
+        </h2>
+        <div style="margin-bottom: 20px; font-size: 0.85rem; color: #a3a3a3;">
+            <span data-i18n="tel_desc">Records the orchestration routing, expert execution sequence, and duration of the latest 50 tasks.</span>
+        </div>
+        
+        <div id="telemetry-list" style="max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;">
+            <div style="color:var(--text-muted); text-align:center; padding:40px;">Loading telemetry records...</div>
+        </div>
+
+        <div style="text-align: right; margin-top:24px;">
+            <button class="btn btn-outline" onclick="closeTelemetry()">Close</button>
+        </div>
+    </div>
+</div>
+
+<style>
+.tel-card { background: #1a1a1a; border: 1px solid #333; padding: 12px 16px; border-radius: 6px; }
+.tel-header { display: flex; justify-content: space-between; margin-bottom: 8px; font-family: "JetBrains Mono", monospace; font-size: 0.8rem; }
+.tel-id { color: #8b5cf6; font-weight: bold; }
+.tel-status.completed { color: #10b981; }
+.tel-status.error { color: #ef4444; }
+.tel-status.delegated_to_client { color: #3b82f6; }
+.tel-preview { font-size: 0.85rem; color: #d4d4d4; background: #111; padding: 8px; border-radius: 4px; border-left: 2px solid #555; margin-bottom: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tel-seq { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tel-node { display: inline-flex; align-items: center; gap: 6px; background: #222; border: 1px solid #444; border-radius: 4px; padding: 4px 8px; font-size: 0.75rem; }
+.tel-node-name { font-weight: bold; color: #f59e0b; }
+.tel-node-dur { color: #a3a3a3; }
+.tel-arrow { color: #555; }
+</style>
+
+<!-- API Connection Info Modal -->
+<div class="modal-overlay" id="connection-info-modal">
+    <div class="panel modal" style="width: 600px;">
+        <h2>
+            <span>🔌 <span data-i18n="api_modal_title">Client Connection Info</span></span>
+        </h2>
+        <div style="margin-bottom: 20px; font-size: 0.9rem; color: #a3a3a3; line-height: 1.5;">
+            <span data-i18n="api_desc">Use the following credentials to connect your local IDEs or AI Agents (like Cursor, Claude Code, Cline) to the OrchestrLM MoE Swarm engine. OrchestrLM acts as an OpenAI-compatible API drop-in replacement.</span>
+        </div>
+        
+        <div class="form-group">
+            <label>API Base URL (OpenAI Compatible)</label>
+            <div style="display: flex; gap: 8px;">
+                <input type="text" value="http://127.0.0.1:8003/v1" readonly style="background: #111; color: #10b981; font-weight: bold;">
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label>API Key (Bearer Token)</label>
+            <div style="display: flex; gap: 8px;">
+                <input type="text" value="Set NEXUS_API_KEY when exposing beyond localhost" readonly style="background: #111; color: #f59e0b; font-weight: bold;">
+            </div>
+        </div>
+        
+        <div class="form-group">
+            <label>Model Name (Required, but arbitrary)</label>
+            <div style="display: flex; gap: 8px;">
+                <input type="text" value="orchestrlm" readonly style="background: #111; color: #3b82f6; font-weight: bold;">
+            </div>
+        </div>
+
+        <div style="margin-top: 15px; padding: 12px; background: rgba(16, 185, 129, 0.1); border-left: 3px solid #10b981; border-radius: 4px; font-size: 0.85rem; color: #e5e7eb;">
+            <strong>💡 Pro Tip:</strong> <span data-i18n="api_tip">Simply set these values in your target application's OpenAI Custom Provider settings. Once connected, every prompt you send will be intercepted by the OrchestrLM Manager and intelligently routed across the Expert Pool!</span>
+        </div>
+
+        <div style="text-align: right; margin-top:24px;">
+            <button class="btn btn-outline" onclick="closeConnectionInfo()">Close</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const i18n = {
+        "en": {
+            "title_nav": "OrchestrLM Control Center", "btn_config": "MoE Expert Pool", "sys_init": "System Initialized. Awaiting your commands.",
+            "placeholder": "Enter your instructions here...", "btn_exec": "Execute", "console_title": "LIVE: ORCHESTRATION TERMINAL",
+            "status_standby": "[Sys] Standby.", "modal_title": "MoE Expert Pool (Dynamic Registration)",
+            "sec_global": "Global Cloud API Settings", "sec_roster": "Expert Registry (MoE Pool)",
+            "label_record": "Record Orchestration Logs for SFT", "label_base": "Cloud API Base URL", "label_key": "Cloud API Key",
+            "btn_add_expert": "+ Add New Expert",
+            "btn_save": "Save Expert Pool", "btn_cancel": "Cancel", "lang_toggle": "切换至中文",
+            "placeholder_inherit": "Inherit Global Config",
+            "lbl_exp_id": "Expert ID (Unique)", "lbl_exp_name": "Expert Name", "lbl_exp_prompt": "System Prompt / Capabilities (Instructs the Manager)",
+            "lbl_provider": "Provider", "lbl_model": "Model Name", "lbl_override_url": "Custom Base URL", "lbl_override_key": "Custom API Key",
+            "btn_arena": "⚔️ Arena", "arena_title": "⚔️ Expert Arena & Audition Room", "arena_sec_1": "Phase 1: Self-Reporting & Intro",
+            "btn_intro": "Start Interviews", "arena_sec_2": "Phase 2: Blind Test & Manager Evaluation", "btn_battle": "Start Battle",
+            "lbl_select_fighters": "Select Experts to Battle:", "btn_close": "Close Arena",
+            "btn_api": "API Connection Info", "api_modal_title": "Client Connection Info",
+            "api_desc": "Use the following credentials to connect your local IDEs or AI Agents (like Cursor, Claude Code, Cline) to the OrchestrLM MoE Swarm engine. OrchestrLM acts as an OpenAI-compatible API drop-in replacement.",
+                        "api_tip": "Simply set these values in your target application's OpenAI Custom Provider settings. Once connected, every prompt you send will be intercepted by the OrchestrLM Manager and intelligently routed across the Expert Pool!",
+            "btn_telemetry": "Task Telemetry", "tel_modal_title": "Task Execution Telemetry", "tel_desc": "Records the orchestration routing, expert execution sequence, and duration of the latest 50 tasks.", "btn_tel_clear": "🗑️ Clear Records", "btn_stop": "🛑 Stop",
+            "label_mode": "Response mode", "mode_auto": "Auto", "mode_single": "Single model", "mode_orchestrated": "Orchestrated", "label_reasoning": "Show reasoning summary"
+
+        },
+        "zh": {
+            "title_nav": "OrchestrLM 指挥中心", "btn_config": "MoE 专家池编排", "sys_init": "系统已初始化。等待您的指令...",
+            "placeholder": "输入您的需求指令...", "btn_exec": "发送需求", "console_title": "LIVE: 实时智能体监控舱",
+            "status_standby": "[Sys] 待机中。", "modal_title": "类 MoE 动态专家注册中心 (Expert Pool)",
+            "sec_global": "云端 API 全局配置", "sec_roster": "特聘专家库 (名册)",
+            "label_record": "记录调度日志用于未来SFT炼丹", "label_base": "云端 API 地址", "label_key": "云端 API 密钥",
+            "btn_add_expert": "+ 注册新专家",
+            "btn_save": "保存整体编排", "btn_cancel": "取消", "lang_toggle": "Switch to EN",
+            "placeholder_inherit": "默认继承全局配置",
+            "lbl_exp_id": "专家代号 (需唯一，供Manager调用)", "lbl_exp_name": "专家头衔 / 岗位名", "lbl_exp_prompt": "核心职责与系统提示词 (Manager会阅读此内容来决定是否唤醒)",
+            "lbl_provider": "算力阵营", "lbl_model": "分配的具体模型", "lbl_override_url": "专属云端地址 (选填)", "lbl_override_key": "专属云端密钥 (选填)",
+            "btn_arena": "⚔️ 面试竞技场", "arena_title": "⚔️ 专家面试与评测竞技场", "arena_sec_1": "环节一：专家自我陈述摸底",
+            "btn_intro": "发起全体面试", "arena_sec_2": "环节二：同僚赛马盲测 (Manager 判卷)", "btn_battle": "发起盲测决斗",
+            "lbl_select_fighters": "请勾选参与打擂的专家：", "btn_close": "关闭竞技场",
+            "btn_api": "接口直连说明", "api_modal_title": "客户端直连参数",
+            "api_desc": "请使用以下凭证将您的本地 IDE 或智能体（如 Cursor, Claude Code, Cline 等）连接到 OrchestrLM 集群引擎。OrchestrLM 会作为 OpenAI 兼容大模型接入它们。",
+                        "api_tip": "只需在第三方应用的“OpenAI Custom Provider（自定义模型端点）”设置中填入这些参数即可。连接成功后，您在那边的每一次发问都会被这里的 Manager 拦截并分发给背后的多模型专家池！",
+            "btn_telemetry": "任务调度监控", "tel_modal_title": "任务执行遥测记录", "tel_desc": "追踪记录系统最近 50 次任务流转过程：包含了 Manager 路由决策、赛马打擂以及执行官参与的时序和耗时统计。", "btn_tel_clear": "🗑️ 清空记录", "btn_stop": "🛑 强行终止",
+            "label_mode": "响应模式", "mode_auto": "自动选择", "mode_single": "单模型直答", "mode_orchestrated": "多模型编排", "label_reasoning": "展示推理摘要"
+
+        }
+    };
+    
+    let currentLang = 'en';
+
+    function toggleLanguage() {
+        currentLang = currentLang === 'en' ? 'zh' : 'en';
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+            const key = el.getAttribute('data-i18n');
+            if (i18n[currentLang][key]) {
+                if(el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+                    el.placeholder = i18n[currentLang][key];
+                } else {
+                    el.innerText = i18n[currentLang][key];
+                }
+            }
+        });
+        
+        document.querySelectorAll('.i18n-lbl-exp-id').forEach(el => el.innerText = i18n[currentLang]["lbl_exp_id"]);
+        document.querySelectorAll('.i18n-lbl-exp-name').forEach(el => el.innerText = i18n[currentLang]["lbl_exp_name"]);
+        document.querySelectorAll('.i18n-lbl-exp-prompt').forEach(el => el.innerText = i18n[currentLang]["lbl_exp_prompt"]);
+        document.querySelectorAll('.i18n-lbl-provider').forEach(el => el.innerText = i18n[currentLang]["lbl_provider"]);
+        document.querySelectorAll('.i18n-lbl-model').forEach(el => el.innerText = i18n[currentLang]["lbl_model"]);
+        document.querySelectorAll('.i18n-lbl-override-url').forEach(el => el.innerText = i18n[currentLang]["lbl_override_url"]);
+        document.querySelectorAll('.i18n-lbl-override-key').forEach(el => el.innerText = i18n[currentLang]["lbl_override_key"]);
+        
+        document.querySelectorAll('.override-input').forEach(el => {
+            el.placeholder = i18n[currentLang]["placeholder_inherit"];
+        });
+    }
+
+    let ws = null;
+    let expertCount = 0;
+    let currentTaskId = null;
+    let activeBotMessage = null;
+    let activeAnswer = '';
+    const expertReasoning = new Map();
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>'"]/g, character => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+        })[character]);
+    }
+
+    function safeMarkdown(value) {
+        return DOMPurify.sanitize(marked.parse(String(value ?? '')), {USE_PROFILES: {html: true}});
+    }
+
+    async function apiFetch(url, options = {}, allowRetry = true) {
+        const token = sessionStorage.getItem('nexusAdminToken') || '';
+        const headers = new Headers(options.headers || {});
+        if (token) headers.set('X-OrchestrLM-Token', token);
+        const response = await fetch(url, {...options, headers});
+        const contentType = response.headers.get('content-type') || '';
+        const data = contentType.includes('application/json') ? await response.json() : await response.text();
+        if (response.status === 401 && allowRetry) {
+            const supplied = window.prompt('OrchestrLM Admin Token');
+            if (supplied) {
+                sessionStorage.setItem('nexusAdminToken', supplied);
+                return apiFetch(url, options, false);
+            }
+        }
+        if (!response.ok) {
+            throw new Error(typeof data === 'object' ? (data.detail || JSON.stringify(data)) : data);
+        }
+        return data;
+    }
+
+    function createExpertCardHTML(expId, conf, isProtected) {
+        expertCount++;
+        const cId = `exp_${expertCount}`;
+        const phText = i18n[currentLang]["placeholder_inherit"];
+        
+        return `
+        <div class="expert-card" id="card_${cId}">
+            ${!isProtected ? `<button class="btn btn-danger" style="position:absolute; top:12px; right:12px; padding:4px 8px; font-size:0.75rem;" onclick="removeExpertCard('card_${cId}')">Delete</button>` : `<span style="position:absolute; top:12px; right:12px; font-size:0.75rem; color:#888;">[Core Node]</span>`}
+            
+            <div class="expert-header">
+                <div class="form-group" style="flex:1;">
+                    <label class="i18n-lbl-exp-id">${i18n[currentLang]["lbl_exp_id"]}</label>
+                    <input type="text" id="id_${cId}" value="${escapeHtml(expId)}" ${isProtected ? 'disabled' : ''} style="${isProtected ? 'color: var(--accent); font-weight:600;' : ''}">
+                </div>
+                <div class="form-group" style="flex:2;">
+                    <label class="i18n-lbl-exp-name">${i18n[currentLang]["lbl_exp_name"]}</label>
+                    <input type="text" id="name_${cId}" value="${escapeHtml(conf.name || '')}">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:6px;">
+                    <label class="i18n-lbl-exp-prompt" style="margin-bottom:0;">${i18n[currentLang]["lbl_exp_prompt"]}</label>
+                    <select class="prompt-template-selector" style="width: auto; padding: 2px 6px; font-size: 0.75rem; background: var(--bg-body); color: var(--accent); border: 1px solid var(--border-color); border-radius: 4px; outline: none; cursor: pointer;" onchange="applyTemplate(this, 'prompt_${cId}')">
+                        <option value="">-- ${currentLang === 'zh' ? '加载纪律约束模板' : 'Load Constraint Template'} --</option>
+                        <option value="coder">👨‍💻 纯净编码者 (Pure Coder)</option>
+                        <option value="reviewer">🕵️ 严厉审计员 (Strict Reviewer)</option>
+                        <option value="analyst">📊 结构化分析师 (JSON Analyst)</option>
+                        <option value="writer">📝 极简输出机 (Minimal Writer)</option>
+                    </select>
+                </div>
+                <textarea id="prompt_${cId}">${escapeHtml(conf.system_prompt || '')}</textarea>
+            </div>
+
+            <div class="expert-grid">
+                <div class="form-group">
+                    <label class="i18n-lbl-provider">${i18n[currentLang]["lbl_provider"]}</label>
+                    <select id="prov_${cId}" onchange="toggleOverrides('${cId}')">
+                        <option value="local" ${conf.provider === 'local' ? 'selected' : ''}>Local</option>
+                        <option value="cloud" ${conf.provider === 'cloud' ? 'selected' : ''}>Cloud</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="i18n-lbl-model">${i18n[currentLang]["lbl_model"]}</label>
+                    <div class="model-input-group">
+                        <input type="text" id="model_${cId}" value="${escapeHtml(conf.model_name || '')}">
+                        <button class="btn btn-browse" onclick="openNvidiaBrowser('model_${cId}')" title="Browse NVIDIA Models">📋</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="i18n-lbl-override-url">${i18n[currentLang]["lbl_override_url"]}</label>
+                    <input type="text" id="base_${cId}" class="override-input" value="${escapeHtml(conf.custom_base_url || '')}" placeholder="${escapeHtml(phText)}" ${conf.provider === 'local' ? 'disabled' : ''}>
+                </div>
+                <div class="form-group">
+                    <label class="i18n-lbl-override-key">${i18n[currentLang]["lbl_override_key"]}</label>
+                    <input type="password" id="key_${cId}" class="override-input" value="${escapeHtml(conf.custom_api_key || '')}" placeholder="${escapeHtml(phText)}" ${conf.provider === 'local' ? 'disabled' : ''}>
+                </div>
+            </div>
+        </div>
+        `;
+    }
+
+    function addExpertCard() {
+        const pool = document.getElementById('expert-pool');
+        const emptyConf = {name: 'New Expert', system_prompt: '你是一个...', provider: 'local', model_name: ''};
+        pool.insertAdjacentHTML('beforeend', createExpertCardHTML(`EXPERT_${expertCount+1}`, emptyConf, false));
+    }
+
+    function removeExpertCard(cardId) {
+        document.getElementById(cardId).remove();
+    }
+
+    function renderExpertPool(roster) {
+        const pool = document.getElementById('expert-pool');
+        pool.innerHTML = '';
+        expertCount = 0;
+        
+        // Render MANAGER first (Protected)
+        if(roster["MANAGER"]) {
+            pool.insertAdjacentHTML('beforeend', createExpertCardHTML("MANAGER", roster["MANAGER"], true));
+        }
+
+        for(const [expId, conf] of Object.entries(roster)) {
+            if(expId === "MANAGER") continue;
+            pool.insertAdjacentHTML('beforeend', createExpertCardHTML(expId, conf, false));
+        }
+    }
+
+    function toggleOverrides(cId) {
+        const isCloud = document.getElementById(`prov_${cId}`).value === 'cloud';
+        document.getElementById(`base_${cId}`).disabled = !isCloud;
+        document.getElementById(`key_${cId}`).disabled = !isCloud;
+        if (!isCloud) {
+            document.getElementById(`base_${cId}`).value = '';
+            document.getElementById(`key_${cId}`).value = '';
+        }
+    }
+
+    const PROMPT_TEMPLATES = {
+        "coder": "你是一个极客程序员。请严格按照要求编写代码，并使用 ```python 或相应的语言标签包裹代码。\n【严格限制】：绝对禁止输出“好的”、“没问题”等任何客套话。绝对禁止输出多余的解释原理。只允许输出代码本身！",
+        "reviewer": "你是一个严厉的代码审计专家。请寻找代码中的漏洞、性能瓶颈或逻辑错误。\n【严格限制】：保持极端简洁，使用 Markdown 无序列表直接指出问题。字数严格控制在 300 字以内，不准说废话。",
+        "analyst": "你是一个数据架构师。\n【格式限制】：你的输出必须且只能是一个合法的纯 JSON 字符串。绝对禁止附带任何前置说明或后置解释。如果无法处理，请输出空 JSON {}",
+        "writer": "你是一个技术文档工程师。请根据上文信息输出结构化的 Markdown 报告。\n【排版限制】：多用表格和高亮，语言必须极简、专业，严禁带入任何个人的情绪或啰嗦的口语化表达。"
+    };
+
+    function applyTemplate(selectEl, textAreaId) {
+        const val = selectEl.value;
+        if (val && PROMPT_TEMPLATES[val]) {
+            const ta = document.getElementById(textAreaId);
+            ta.value = PROMPT_TEMPLATES[val];
+            ta.style.borderColor = "var(--accent)";
+            setTimeout(() => ta.style.borderColor = "var(--border-color)", 800);
+        }
+        selectEl.value = ""; // Reset dropdown
+    }
+
+    // ====== NVIDIA Model Browser Logic ======
+    let nvidiaModelsCache = [];
+    let nvidiaTargetInputId = null;
+
+    function openNvidiaBrowser(targetInputId) {
+        nvidiaTargetInputId = targetInputId;
+        document.getElementById('nvidia-browser-modal').style.display = 'flex';
+        if (nvidiaModelsCache.length === 0) {
+            loadNvidiaModels();
+        }
+    }
+    function closeNvidiaBrowser() { document.getElementById('nvidia-browser-modal').style.display = 'none'; }
+
+    async function loadNvidiaModels() {
+        const listEl = document.getElementById('nvidia-model-list');
+        const countEl = document.getElementById('nvidia-count');
+        listEl.innerHTML = '<div style="color:var(--text-muted); text-align:center; padding:40px;">⏳ Loading NVIDIA models from AI Proxy...</div>';
+        try {
+            const res = await fetch('/api/nvidia-models');
+            const data = await res.json();
+            if (data.status === 'success' && data.models.length > 0) {
+                nvidiaModelsCache = data.models;
+                countEl.textContent = `${data.count} models available (Source: ${data.source})`;
+                renderNvidiaModelList(nvidiaModelsCache);
+            } else {
+                listEl.textContent = `Failed to load: ${data.detail || 'No models found'}`;
+                countEl.textContent = '0 models';
+            }
+        } catch(e) {
+            listEl.textContent = `Network error: ${e.message}`;
+        }
+    }
+
+    async function refreshNvidiaModels() {
+        const btn = document.getElementById('btn-nvidia-refresh');
+        btn.disabled = true; btn.textContent = '⏳ Refreshing...';
+        try {
+            const res = await fetch('/api/nvidia-models/refresh', { method: 'POST' });
+            const data = await res.json();
+            if (data.models) {
+                nvidiaModelsCache = data.models;
+                document.getElementById('nvidia-count').textContent = `${data.count || data.models.length} models available (Refreshed!)`;
+                renderNvidiaModelList(nvidiaModelsCache);
+            }
+        } catch(e) { alert('Refresh failed: ' + e.message); }
+        btn.disabled = false; btn.textContent = '🔄 刷新';
+    }
+
+    function renderNvidiaModelList(models) {
+        const listEl = document.getElementById('nvidia-model-list');
+        listEl.replaceChildren();
+        models.forEach(model => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = 'nvidia-model-item';
+            item.addEventListener('click', () => selectNvidiaModel(model));
+            const id = document.createElement('span');
+            id.className = 'model-id';
+            id.textContent = model;
+            const vendor = document.createElement('span');
+            vendor.className = 'model-vendor';
+            vendor.textContent = String(model).split('/')[0] || 'unknown';
+            item.append(id, vendor);
+            listEl.appendChild(item);
+        });
+    }
+
+    function filterNvidiaModels() {
+        const query = document.getElementById('nvidia-search-input').value.toLowerCase();
+        const filtered = nvidiaModelsCache.filter(m => m.toLowerCase().includes(query));
+        document.getElementById('nvidia-count').textContent = `${filtered.length} / ${nvidiaModelsCache.length} models matching`;
+        renderNvidiaModelList(filtered);
+    }
+
+    function selectNvidiaModel(modelId) {
+        if (nvidiaTargetInputId) {
+            const input = document.getElementById(nvidiaTargetInputId);
+            if (input) {
+                input.value = modelId;
+                input.style.borderColor = '#76b900';
+                setTimeout(() => input.style.borderColor = 'var(--border-color)', 1200);
+            }
+            // 同时自动切换 provider 为 cloud
+            const suffix = nvidiaTargetInputId.replace('model_', '');
+            const provSelect = document.getElementById('prov_' + suffix);
+            if (provSelect && provSelect.value === 'local') {
+                provSelect.value = 'cloud';
+                toggleOverrides(suffix);
+            }
+        }
+        closeNvidiaBrowser();
+    }
+
+    apiFetch('/api/config').then(data => {
+        document.getElementById('cloud_base_url').value = data.cloud_base_url || '';
+        document.getElementById('cloud_api_key').value = data.cloud_api_key || '';
+        document.getElementById('record_logs').checked = data.record_logs !== false;
+        renderExpertPool(data.team_roster || {});
+        toggleLanguage();
+        connectWS();
+    }).catch(error => addConsoleLog('error', 'Failed to load configuration', error.message));
+
+    function openConfig() { document.getElementById('config-modal').style.display = 'flex'; }
+    function closeConfig() { document.getElementById('config-modal').style.display = 'none'; }
+    
+    
+    async function openTelemetry() {
+        document.getElementById("telemetry-modal").style.display = "flex";
+        await refreshTelemetry();
+    }
+    
+    function closeTelemetry() {
+        document.getElementById("telemetry-modal").style.display = "none";
+    }
+    
+    async function refreshTelemetry() {
+        const list = document.getElementById("telemetry-list");
+        list.replaceChildren();
+        try {
+            const data = await apiFetch("/api/telemetry");
+            if (!data.data.length) {
+                const empty = document.createElement('div');
+                empty.textContent = 'No execution records found.';
+                list.appendChild(empty);
+                return;
+            }
+            data.data.forEach(task => {
+                const card = document.createElement('div');
+                card.className = 'tel-card';
+                const header = document.createElement('div');
+                header.className = 'tel-header';
+                const id = document.createElement('span');
+                id.className = 'tel-id';
+                id.textContent = task.task_id || 'unknown';
+                const summary = document.createElement('span');
+                summary.textContent = `Total: ${task.total_duration || 0}s | ${(task.status || 'unknown').toUpperCase()}`;
+                const preview = document.createElement('div');
+                preview.className = 'tel-preview';
+                preview.textContent = task.task_preview || '...';
+                const sequence = document.createElement('div');
+                sequence.className = 'tel-seq';
+                (task.sequence || []).forEach((step, index) => {
+                    const node = document.createElement('span');
+                    node.className = 'tel-node';
+                    const name = step.expert === 'SWARM_GENERATORS' ? `[Swarm] ${(step.agents || []).join(', ')}` : step.expert;
+                    node.textContent = `${name || 'unknown'} · ${step.duration || 0}s`;
+                    sequence.appendChild(node);
+                    if (index < task.sequence.length - 1) sequence.append(' → ');
+                });
+                header.append(id, summary);
+                card.append(header, preview, sequence);
+                list.appendChild(card);
+            });
+        } catch(error) {
+            const message = document.createElement('div');
+            message.textContent = `Error loading telemetry: ${error.message}`;
+            list.appendChild(message);
+        }
+    }
+    
+    async function clearTelemetry() {
+        if(!confirm(currentLang === "zh" ? "确定要清空所有遥测记录吗？" : "Are you sure you want to clear all telemetry records?")) return;
+        try {
+            await apiFetch("/api/telemetry/clear", { method: "POST" });
+            await refreshTelemetry();
+        } catch (error) {
+            addConsoleLog('error', 'Failed to clear telemetry', error.message);
+        }
+    }
+
+    function openConnectionInfo() { document.getElementById('connection-info-modal').style.display = 'flex'; }
+    function closeConnectionInfo() { document.getElementById('connection-info-modal').style.display = 'none'; }
+    
+    // Arena Logic
+    let globalRosterIds = [];
+    function openArena() { 
+        document.getElementById('arena-modal').style.display = 'flex'; 
+        populateArenaFighters();
+    }
+    function closeArena() { document.getElementById('arena-modal').style.display = 'none'; }
+    
+    function populateArenaFighters() {
+        const fg = document.getElementById('arena-fighters');
+        fg.innerHTML = '';
+        fetch('/api/config').then(res => res.json()).then(data => {
+            const roster = data.team_roster || {};
+            globalRosterIds = Object.keys(roster).filter(k => k !== 'MANAGER');
+            globalRosterIds.forEach(id => {
+                const label = document.createElement('label');
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.value = id;
+                checkbox.className = 'arena-fighter-cb';
+                label.append(checkbox, document.createTextNode(` ${id} (${roster[id].name || ''})`));
+                fg.appendChild(label);
+            });
+        });
+    }
+
+    async function startIntroduce() {
+        if(globalRosterIds.length === 0) return alert("No experts available.");
+        const btn = document.getElementById('btn-intro');
+        const resBox = document.getElementById('intro-results');
+        btn.disabled = true; btn.innerText = "Interrogating...";
+        resBox.style.display = 'block'; resBox.innerHTML = '<i>Waiting for experts to respond...</i>';
+        
+        let data;
+        try {
+            data = await apiFetch('/api/arena/introduce', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({expert_ids: globalRosterIds})
+            });
+        } catch (error) {
+            resBox.textContent = `Interview failed: ${error.message}`;
+            btn.disabled = false;
+            return;
+        }
+        resBox.replaceChildren();
+        for(const [id, intro] of Object.entries(data)) {
+            const row = document.createElement('div');
+            row.style.marginBottom = '12px';
+            const name = document.createElement('strong');
+            name.textContent = `[${id}]: `;
+            const value = document.createElement('span');
+            value.textContent = String(intro);
+            row.append(name, value);
+            resBox.appendChild(row);
+        }
+        btn.disabled = false; btn.innerText = i18n[currentLang]["btn_intro"];
+    }
+
+    async function startBattle() {
+        const cbs = document.querySelectorAll('.arena-fighter-cb:checked');
+        const ids = Array.from(cbs).map(cb => cb.value);
+        if(ids.length < 2) return alert(currentLang === 'zh' ? "请至少勾选2名专家进行比武。" : "Please select at least 2 experts to battle.");
+        
+        const btn = document.getElementById('btn-battle');
+        const resBox = document.getElementById('battle-results');
+        btn.disabled = true; btn.innerText = "Manager is Evaluating...";
+        resBox.style.display = 'block'; 
+        document.getElementById('battle-question').innerText = "Generating test prompt & collecting answers (this may take a minute)...";
+        document.getElementById('battle-report').innerHTML = '';
+        
+        try {
+            const data = await apiFetch('/api/arena/battle', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({expert_ids: ids})
+            });
+            document.getElementById('battle-question').innerText = data.test_question;
+            document.getElementById('battle-report').innerHTML = safeMarkdown(data.judge_report);
+        } catch (error) {
+            document.getElementById('battle-report').textContent = `Battle failed: ${error.message}`;
+        } finally {
+            btn.disabled = false; btn.innerText = i18n[currentLang]["btn_battle"];
+        }
+    }
+
+    async function saveConfig() {
+        const rosterPayload = {};
+        const pool = document.getElementById('expert-pool');
+        const cards = pool.querySelectorAll('.expert-card');
+        
+        cards.forEach(card => {
+            const idInput = card.querySelector('input[id^="id_"]');
+            if(!idInput) return;
+            const expId = idInput.value.trim().toUpperCase().replace(/[^A-Z0-9_]/g, ''); // Sanitize ID
+            if(!expId) return;
+            
+            const suffix = idInput.id.replace('id_', '');
+            
+            rosterPayload[expId] = {
+                name: document.getElementById(`name_${suffix}`).value,
+                system_prompt: document.getElementById(`prompt_${suffix}`).value,
+                provider: document.getElementById(`prov_${suffix}`).value,
+                model_name: document.getElementById(`model_${suffix}`).value,
+                custom_base_url: document.getElementById(`base_${suffix}`).value,
+                custom_api_key: document.getElementById(`key_${suffix}`).value
+            };
+        });
+
+        const payload = {
+            cloud_base_url: document.getElementById('cloud_base_url').value,
+            cloud_api_key: document.getElementById('cloud_api_key').value,
+            record_logs: document.getElementById('record_logs').checked,
+            team_roster: rosterPayload
+        };
+        try {
+            await apiFetch('/api/config', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            closeConfig();
+        } catch (error) {
+            addConsoleLog('error', 'Failed to save configuration', error.message);
+        }
+    }
+
+    function addChatMessage(role, content) {
+        const history = document.getElementById('chat-history');
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `message ${role}`;
+        if (role === 'bot') {
+            msgDiv.innerHTML = safeMarkdown(content);
+        } else {
+            msgDiv.textContent = content;
+        }
+        history.appendChild(msgDiv);
+        history.scrollTop = history.scrollHeight;
+    }
+
+    function ensureActiveBotMessage() {
+        if (activeBotMessage) return activeBotMessage;
+        const history = document.getElementById('chat-history');
+        activeBotMessage = document.createElement('div');
+        activeBotMessage.className = 'message bot';
+        history.appendChild(activeBotMessage);
+        return activeBotMessage;
+    }
+
+    function renderActiveAnswer() {
+        const message = ensureActiveBotMessage();
+        let answer = message.querySelector('.answer-content');
+        if (!answer) {
+            answer = document.createElement('div');
+            answer.className = 'answer-content';
+            message.appendChild(answer);
+        }
+        answer.innerHTML = safeMarkdown(activeAnswer);
+        const history = document.getElementById('chat-history');
+        history.scrollTop = history.scrollHeight;
+    }
+
+    function appendReasoning(expertId, content) {
+        const message = ensureActiveBotMessage();
+        const key = expertId || 'MODEL';
+        let card = message.querySelector(`[data-reasoning-expert="${CSS.escape(key)}"]`);
+        if (!card) {
+            card = document.createElement('details');
+            card.className = 'reasoning-card';
+            card.dataset.reasoningExpert = key;
+            const summary = document.createElement('summary');
+            summary.textContent = currentLang === 'zh' ? `${key} 推理摘要` : `${key} reasoning summary`;
+            const body = document.createElement('div');
+            body.className = 'reasoning-content';
+            card.append(summary, body);
+            message.prepend(card);
+        }
+        const accumulated = (expertReasoning.get(key) || '') + content;
+        expertReasoning.set(key, accumulated);
+        card.querySelector('.reasoning-content').textContent = accumulated;
+    }
+
+    function resetActiveResponse() {
+        activeBotMessage = null;
+        activeAnswer = '';
+        expertReasoning.clear();
+    }
+
+    function addConsoleLog(type, statusText, detailText = null) {
+        const logs = document.getElementById('console-logs');
+        const entry = document.createElement('div');
+        entry.className = `log-entry log-${type}`;
+        
+        const timestamp = new Date().toLocaleTimeString('en-US', { hour12: false });
+        
+        const statusDiv = document.createElement('div');
+        statusDiv.className = 'log-status';
+        statusDiv.textContent = `[${timestamp}] ${statusText}`;
+        entry.appendChild(statusDiv);
+
+        if (detailText) {
+            const detailDiv = document.createElement('div');
+            detailDiv.className = 'log-detail';
+            detailDiv.textContent = detailText;
+            entry.appendChild(detailDiv);
+        }
+        
+        logs.appendChild(entry);
+        logs.scrollTop = logs.scrollHeight;
+    }
+
+    function connectWS() {
+        if (ws) return;
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const token = sessionStorage.getItem('nexusAdminToken') || '';
+        const query = token ? `?token=${encodeURIComponent(token)}` : '';
+        ws = new WebSocket(`${protocol}//${window.location.host}/ws/chat${query}`);
+        
+        ws.onopen = () => {
+            const dot = document.getElementById('ws-status-dot');
+            dot.style.background = '#10b981';
+            dot.style.boxShadow = '0 0 6px #10b981';
+        };
+
+        ws.onmessage = (event) => {
+            const data = JSON.parse(event.data);
+            const statusSpan = document.getElementById("pipeline-status");
+            
+            if (data.type === 'task_started') {
+                currentTaskId = data.task_id;
+            }
+            if (data.type !== 'final' && data.type !== 'task_started') {
+                statusSpan.textContent = "Processing...";
+                statusSpan.style.color = '#f59e0b';
+                document.getElementById("btn-exec").style.display = "none";
+                document.getElementById("btn-stop").style.display = "block";
+            }
+            
+            if (data.type === 'log_manager') {
+                addConsoleLog('manager', `[Router] Decision Payload:`, data.detail);
+            } else if (data.type === 'log_agent') {
+                addConsoleLog('agent', `[Expert] ${data.content}`, data.detail);
+            } else if (data.type === 'dispatch') {
+                addConsoleLog('manager', currentLang === 'zh' ? `[调度] ${(data.experts || []).join(', ')}` : `[Dispatch] ${(data.experts || []).join(', ')}`, data.summary);
+            } else if (data.type === 'expert_started') {
+                addConsoleLog('agent', currentLang === 'zh' ? `[专家开始] ${data.expert_id}` : `[Expert started] ${data.expert_id}`, data.name);
+            } else if (data.type === 'expert_completed') {
+                addConsoleLog('agent', currentLang === 'zh' ? `[专家完成] ${data.expert_id}` : `[Expert completed] ${data.expert_id}`, data.name);
+            } else if (data.type === 'reasoning_delta') {
+                appendReasoning(data.expert_id, data.content || '');
+            } else if (data.type === 'answer_delta') {
+                activeAnswer += data.content || '';
+                renderActiveAnswer();
+            } else if (data.type === 'log_sandbox') {
+                addConsoleLog('sandbox', `[Sandbox] ${data.content}`, data.detail);
+            } else if (data.type === 'log_error') {
+                addConsoleLog('error', `[Error] ${data.content}`, data.detail);
+            } else if (data.type === 'final') {
+                if (data.content && data.content !== "No Output" && !data.streamed) addChatMessage('bot', data.content);
+                document.getElementById("pipeline-status").textContent = "(Standby)";
+                document.getElementById("pipeline-status").style.color = '#a3a3a3';
+                document.getElementById("btn-exec").style.display = "block";
+                document.getElementById("btn-stop").style.display = "none";
+                currentTaskId = null;
+                resetActiveResponse();
+            }
+        };
+
+        ws.onclose = () => {
+            const dot = document.getElementById('ws-status-dot');
+            dot.style.background = '#ef4444';
+            dot.style.boxShadow = '0 0 6px #ef4444';
+            document.getElementById("pipeline-status").textContent = "Disconnected";
+            document.getElementById("pipeline-status").style.color = '#ef4444';
+            ws = null;
+            setTimeout(connectWS, 3000); // Auto reconnect
+        };
+    }
+
+    
+    async function stopTask() {
+        if (!currentTaskId) return;
+        if(!confirm(currentLang === "zh" ? "确定要终止当前任务吗？" : "Are you sure you want to stop the current task?")) return;
+        try {
+            await apiFetch(`/api/tasks/${encodeURIComponent(currentTaskId)}/cancel`, { method: "POST" });
+        } catch (error) {
+            addConsoleLog('error', 'Cancel failed', error.message);
+        }
+    }
+
+    function sendTask() {
+        const input = document.getElementById('task-input');
+        const text = input.value.trim();
+        if (!text) return;
+
+        addChatMessage('user', text);
+        input.value = '';
+        resetActiveResponse();
+        addConsoleLog('manager', currentLang === 'zh' ? '--- 收到新任务 ---' : '--- NEW TASK SUBMITTED ---');
+        
+        connectWS();
+        
+        const checkWS = setInterval(() => {
+            if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({
+                    task: text,
+                    response_mode: document.getElementById('response-mode').value,
+                    reasoning: {
+                        enabled: true,
+                        effort: 'medium',
+                        visible: document.getElementById('show-reasoning').checked
+                    }
+                }));
+                clearInterval(checkWS);
+            }
+        }, 100);
+    }
+</script>
+
+</body>
+</html>

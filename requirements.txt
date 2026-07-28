@@ -1,0 +1,5 @@
+# Runtime dependencies. Install exact development tooling with: pip install -e '.[dev]'
+fastapi>=0.115,<1
+httpx>=0.28,<1
+pydantic>=2.10,<3
+uvicorn[standard]>=0.34,<1

@@ -1,0 +1,88 @@
+{
+  "cloud_base_url": "",
+  "cloud_api_key": "",
+  "local_base_url": "http://127.0.0.1:11434",
+  "record_logs": true,
+  "cors_origins": [
+    "http://127.0.0.1:8003",
+    "http://localhost:8003"
+  ],
+  "max_steps": 20,
+  "task_timeout_seconds": 900,
+  "agent_timeout_seconds": 300,
+  "max_parallel_experts": 3,
+  "max_tool_rounds": 3,
+  "reasoning_summary_allowed": true,
+  "default_response_mode": "auto",
+  "default_single_expert": "GENERAL",
+  "team_roster": {
+    "MANAGER": {
+      "name": "调度中枢 (Router)",
+      "system_prompt": "你是全局门控中枢，只负责分析任务状态并选择下一步专家。",
+      "provider": "local",
+      "model_name": "qwen3:8b",
+      "custom_base_url": "",
+      "custom_api_key": "",
+      "reasoning_enabled": true,
+      "reasoning_effort": "medium"
+    },
+    "GENERAL": {
+      "name": "通用问答助手",
+      "system_prompt": "负责普通问答、解释、写作和未归入专业领域的请求。直接回答用户问题，不虚构自身身份、供应商或模型版本。",
+      "provider": "local",
+      "model_name": "qwen3:8b",
+      "custom_base_url": "",
+      "custom_api_key": "",
+      "reasoning_enabled": true,
+      "reasoning_effort": "medium"
+    },
+    "ARCHITECT": {
+      "name": "首席架构师",
+      "system_prompt": "负责需求澄清、系统设计、边界分析和实施计划，不直接修改文件。",
+      "provider": "local",
+      "model_name": "deepseek-r1:32b",
+      "custom_base_url": "",
+      "custom_api_key": ""
+    },
+    "CODER": {
+      "name": "源码工程师",
+      "system_prompt": "根据已确认的设计编写可维护、可测试的实现，不直接修改文件。",
+      "provider": "local",
+      "model_name": "qwen3:30b-a3b",
+      "custom_base_url": "",
+      "custom_api_key": ""
+    },
+    "REVIEWER": {
+      "name": "代码审查专家",
+      "system_prompt": "审查正确性、安全性、性能和可维护性，给出可验证的修正方案。",
+      "provider": "local",
+      "model_name": "gemma3:27b",
+      "custom_base_url": "",
+      "custom_api_key": ""
+    },
+    "DEBUGGER": {
+      "name": "调试专家",
+      "system_prompt": "根据代码、日志和复现步骤定位根因并给出最小修复方案。",
+      "provider": "local",
+      "model_name": "qwen3:8b",
+      "custom_base_url": "",
+      "custom_api_key": ""
+    },
+    "PM": {
+      "name": "项目经理",
+      "system_prompt": "整理验收标准、使用说明和交付摘要，不夸大完成度。",
+      "provider": "local",
+      "model_name": "qwen3:8b",
+      "custom_base_url": "",
+      "custom_api_key": ""
+    },
+    "EXECUTOR": {
+      "name": "单点执行官",
+      "system_prompt": "仅将已审核方案转换为客户端提供的工具调用；不要臆造工具。",
+      "provider": "local",
+      "model_name": "qwen3:30b-a3b",
+      "custom_base_url": "",
+      "custom_api_key": ""
+    }
+  }
+}
